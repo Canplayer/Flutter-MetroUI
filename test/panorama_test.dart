@@ -21,6 +21,7 @@ Future<void> _pump(
   WidgetTester tester,
   List<MetroPanoramaItem> items, {
   Widget title = const Text('photos'),
+  PanoramaConfig? config,
 }) async {
   tester.view.physicalSize = const Size(384, 800);
   tester.view.devicePixelRatio = 1.0;
@@ -31,7 +32,7 @@ Future<void> _pump(
         body: SizedBox(
           width: 384,
           height: 800,
-          child: MetroPanorama(title: title, items: items),
+          child: MetroPanorama(title: title, items: items, config: config),
         ),
       ),
     ),
@@ -90,12 +91,27 @@ void main() {
     expect(384.0 - header1Left, closeTo(19.2, 0.6));
   });
 
+  testWidgets('title viewport lock and text margin are independent', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      _items(),
+      config: const PanoramaConfig(
+        leftLockAlignmentOffset: 31,
+        titleTextLeftMargin: 4,
+      ),
+    );
+    expect(_visibleTitleLeft(tester), closeTo(35, .01));
+    expect(tester.getTopLeft(find.text('header0')).dx, closeTo(31, .01));
+  });
+
   testWidgets('布局常量与 WP8 480×800 资源一致（×0.8）', (WidgetTester tester) async {
     await _pump(tester, _items());
 
-    // 大标题：层 top = −75×0.8，文本再 +41×0.8，左边距 0（贴左边缘）
+    // 大标题：层 top = −75×0.8，文本再 +41×0.8，左边距 0，视口锁定点为 24×0.8
     final Rect titleRect = tester.getRect(find.text('photos').first);
-    expect(titleRect.left, closeTo(0.0, 0.5));
+    expect(titleRect.left, closeTo(19.2, 0.5));
     expect(titleRect.top, closeTo((-75 + 41) * 0.8, 0.5));
 
     // Pane 内容顶部 = PanoramaVScrollContentMargins.top(198)×0.8
@@ -173,7 +189,7 @@ void main() {
     await tester.pump();
     final double released = _pixels(tester);
     final double during = _visibleTitleLeft(tester);
-    expect(during, closeTo(0 - released * ratio, 0.8));
+    expect(during, closeTo(19.2 - released * ratio, 0.8));
 
     await gesture.up();
     await tester.pumpAndSettle();
@@ -181,7 +197,7 @@ void main() {
 
     // 锁定目标只累加 Pane 宽度（不含间距）→ 比松手位置略靠右
     final double settled = _visibleTitleLeft(tester);
-    expect(settled, closeTo(0 - 326.4 * ratio, 0.8));
+    expect(settled, closeTo(19.2 - 326.4 * ratio, 0.8));
     expect(settled - during, closeTo((released - 326.4) * ratio, 0.3));
   });
 
@@ -216,10 +232,10 @@ void main() {
 
     final double ratio = travel / (4 * 326.4 + 3 * 19.2);
     await _drag(tester, -220);
-    // 锁定目标 = −Σ Pane 宽度 × D / T
+    // 锁定目标 = 视口锁定点 −Σ Pane 宽度 × D / T
     expect(
       _visibleTitleLeft(tester, longTitle),
-      closeTo(0 - 326.4 * ratio, 0.8),
+      closeTo(19.2 - 326.4 * ratio, 0.8),
     );
   });
 
@@ -276,7 +292,7 @@ void main() {
     expect(_pixels(tester), closeTo(1382.4, 1.0));
 
     // 跨代之后标题回到第一页的锁定位置，循环接缝处不跳变
-    expect(_visibleTitleLeft(tester), closeTo(0.0, 2.5));
+    expect(_visibleTitleLeft(tester), closeTo(19.2, 2.5));
   });
 
   testWidgets('首跨末：拖动小幅视差，松手后标题飞出并由相邻副本接替', (WidgetTester tester) async {
@@ -286,7 +302,7 @@ void main() {
     final double travel = math.max(titleWidth, 384.0) - 76 * 4;
     final double ratio = travel / (4 * 326.4 + 3 * 19.2);
     final double start = _visibleTitleLeft(tester);
-    expect(start, closeTo(0.0, 0.6)); // 标题贴左边缘（margin.left = 0）
+    expect(start, closeTo(19.2, 0.6));
 
     // 按住向右拖：拖动阶段只按 D/T 累计（很小），且方向向右
     final TestGesture gesture = await tester.startGesture(
@@ -311,8 +327,8 @@ void main() {
 
     await tester.pumpAndSettle();
     expect(_pixels(tester), closeTo(-345.6, 1.0));
-    // 末页锁定位置 = −Σ(前 3 个 Pane 宽度) × D / T
-    expect(_visibleTitleLeft(tester), closeTo(0 - 3 * 326.4 * ratio, 0.8));
+    // 末页锁定位置 = 视口锁定点 −Σ(前 3 个 Pane 宽度) × D / T
+    expect(_visibleTitleLeft(tester), closeTo(19.2 - 3 * 326.4 * ratio, 0.8));
   });
 
   testWidgets('倒退进入宽 Pane 时右锁定', (WidgetTester tester) async {
@@ -335,7 +351,7 @@ void main() {
     final double titleWidth = tester.getSize(find.text('photos').first).width;
     final double travel = math.max(titleWidth, 384.0) - 76 * 4;
     final double ratio = travel / (345.6 + 345.6 + 800 + 345.6 + 3 * 19.2);
-    expect(_visibleTitleLeft(tester), closeTo(0 - 2 * 326.4 * ratio, 1.0));
+    expect(_visibleTitleLeft(tester), closeTo(19.2 - 2 * 326.4 * ratio, 1.0));
   });
 
   testWidgets('宽 Pane 内部可停住，快速甩动吸附到右锁定点', (WidgetTester tester) async {

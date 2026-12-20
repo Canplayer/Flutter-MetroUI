@@ -1,11 +1,23 @@
 /// UIX design metrics shared by the reconstructed controls.
 library;
 
+import 'dart:math' as math;
+
 /// 480-wide design units -> Flutter logical pixels (480 -> 384).
 const double uixScale = 0.8;
 
-/// Project perspective coefficient used by MetroApp and local tilt projection.
-const double uixPerspective = 0.000795;
+/// UIX's default perspective at the 480 × 800 design resolution.
+const double uixPerspective = 1 / (2 * 800 * uixScale);
+
+/// Perspective for a centered, front-facing UIX camera.
+///
+/// UIXRender scales layout XYZ by -Eye.z / (2 * Zn) before applying the view
+/// matrix. With Eye translated by half the viewport's long side, Eye.z cancels
+/// in the homogeneous divide and the effective distance is Zn * longSide.
+double uixCameraPerspective(double width, double height, {double zn = 2}) {
+  final extent = math.max(width, height);
+  return extent > 0 ? 1 / (zn * extent) : 0;
+}
 
 /// UIX point sizes to Flutter logical pixels. Use [uixScale] alone for
 /// geometry defined in 480-wide design units.

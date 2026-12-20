@@ -30,7 +30,9 @@ const MetroApp(
 
 - 默认页面把无透视的主题底色放在动画内容层后面。Application Bar 在 Navigator 外按页面登记，WP7 使用连续宿主，WP8 和 WP8.1 按 owner 更换。这里实现的是 Flutter 内部导航行为。
 - 页面原版指定独立转场时，按对应方向禁用默认轨道，再接入自定义回调。分别核对进入、返回进入、推出和退出，检查透明度是否属于该轨道。Panorama 入场、页面 Slide 和对话框 Swivel 各有独立轨道。
-- 软件返回使用 `MetroPageScaffold` 的 `showSoftwareBackButton` 和原有 `ic_back.svg` 适配触屏。这是 `MetroPageScaffold` 为触屏提供的软件返回入口。排版、图标或动画修正涉及该区域时，保持既有位置、尺寸和外观，除非任务明确要求改变。
+- 软件返回键复用 `ic_back.svg`。通过 `MetroPageScaffold.backButtonVisibility` 控制显隐。默认的 `MetroBackButtonVisibility.auto` 跟随当前路由的 `canPop`，`show` 强制显示，`hide` 强制隐藏。显隐与返回事件独立，隐藏按钮时系统返回仍然有效。
+- 首页临时进入搜索等状态时可以使用 `show`，在 `onWillPop` 里关闭该状态并返回 `false`。软件返回和系统返回共用这条路径。仅注册回调不会让首页自动显示按钮。保留原有 SVG 和默认布局，与输入框同排时可用 `softwareBackButtonRect` 指定区域。
+
 
 ## 控件接入
 

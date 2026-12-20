@@ -160,7 +160,7 @@ class PanoramaConfig {
 
   /// 大标题文本左边距（WP8: 标题层与标题 Root 的 margin.left 均为 0）。
   ///
-  /// 因此大标题是贴左边缘排版的（首个字形可能被屏幕左缘裁掉）。
+  /// 独立于 TitleRepeater 的视口锁定点 [leftLockAlignmentOffset]。
   final double titleTextLeftMargin;
 
   // ── Pane 布局 ────────────────────────────────────────────────────────────────
@@ -247,7 +247,7 @@ class PanoramaConfig {
 
 class MetroPanoramaItem {
   /// Pane 标题（Pane Header），随 Pane 一起移动。
-  final Widget title;
+  final Widget? title;
 
   /// Pane 内容。
   final Widget child;
@@ -257,6 +257,10 @@ class MetroPanoramaItem {
   final double width;
 
   MetroPanoramaItem({required this.title, required this.child, this.width = 0});
+
+  /// PanoramaCustomVScrollPaneState hosts its own scrolling header.
+  const MetroPanoramaItem.custom({required this.child, this.width = 0})
+    : title = null;
 }
 
 typedef TargetCallback = void Function(double target);
@@ -1205,7 +1209,13 @@ class _MetroPanoramaState extends State<MetroPanorama>
                     height: _config.titleAreaHeight,
                     right: -_config.titleOverflowRight,
                     child: Transform.translate(
-                      offset: Offset(titleEntryOffset, 0),
+                      // UIXMobile!Panorama 0x1ffb–0x201b, 0x2892–0x28d3.
+                      // Both locks use ViewLockPercent = leftLock / screenWidth.
+                      // renderT already accounts for the item lock and repeats.
+                      offset: Offset(
+                        _config.leftLockAlignmentOffset + titleEntryOffset,
+                        0,
+                      ),
                       child: Stack(
                         clipBehavior: Clip.none,
                         children: [
@@ -1258,6 +1268,12 @@ class _MetroPanoramaState extends State<MetroPanorama>
             ),
             child: NotificationListener<ScrollNotification>(
               onNotification: (ScrollNotification notification) {
+                // Only the Panorama viewport supplies newDeltaX (UIX 0x2c6b).
+                // Pane lists and nested carousels own their scroll lifecycles.
+                if (notification.depth != 0 ||
+                    notification.metrics.axis != Axis.horizontal) {
+                  return false;
+                }
                 if (notification is ScrollStartNotification) {
                   if (notification.dragDetails != null) {
                     _paneHeaderSnapController.stop();
@@ -1569,33 +1585,38 @@ class _MetroPanoramaState extends State<MetroPanorama>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ValueListenableBuilder<Map<int, double>>(
-              valueListenable: _paneHeaderOffsetNotifier,
-              builder: (context, dxMap, child) {
-                final double dx = _isWidePane[realIndex]
-                    ? dxMap[realIndex] ?? 0.0
-                    : 0.0;
-                return Transform.translate(offset: Offset(dx, 0), child: child);
-              },
-              child: _MeasureSize(
-                onChange: (size) =>
-                    _updatePaneHeaderWidth(realIndex, size.width),
-                child: DefaultTextStyle.merge(
-                  style: TextStyle(
-                    fontWeight: UixFontWeight.semiLight,
-                    fontSize: _config.paneHeaderFontSize,
-                    //color: Colors.white,
+            if (title != null) ...[
+              ValueListenableBuilder<Map<int, double>>(
+                valueListenable: _paneHeaderOffsetNotifier,
+                builder: (context, dxMap, child) {
+                  final double dx = _isWidePane[realIndex]
+                      ? dxMap[realIndex] ?? 0.0
+                      : 0.0;
+                  return Transform.translate(
+                    offset: Offset(dx, 0),
+                    child: child,
+                  );
+                },
+                child: _MeasureSize(
+                  onChange: (size) =>
+                      _updatePaneHeaderWidth(realIndex, size.width),
+                  child: DefaultTextStyle.merge(
+                    style: TextStyle(
+                      fontWeight: UixFontWeight.semiLight,
+                      fontSize: _config.paneHeaderFontSize,
+                      //color: Colors.white,
+                    ),
+                    child: title is Text
+                        ? UixText.fromText(
+                            title,
+                            boundsType: _panoramaTitleBounds,
+                          )
+                        : title,
                   ),
-                  child: title is Text
-                      ? UixText.fromText(
-                          title,
-                          boundsType: _panoramaTitleBounds,
-                        )
-                      : title,
                 ),
               ),
-            ),
-            const SizedBox(height: 26 * 0.8),
+              const SizedBox(height: 26 * 0.8),
+            ],
             Expanded(child: item.child),
           ],
         ),

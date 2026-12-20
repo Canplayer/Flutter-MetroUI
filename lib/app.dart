@@ -597,25 +597,13 @@ class _MetroAppState extends State<MetroApp> {
   /// 使用 FractionallySizedBox + Transform.scale 实现全局 UI 缩放，
   /// 并修正 MediaQuery 中的系统边距参数（如软键盘高度）。
   Widget _buildMetroUIDPIConversion(BuildContext context, Widget child) {
-    // 如果未启用 WVGA 模式，直接返回原始 widget
-    if (!widget.useWVGAMode) {
-      return child;
-    }
-
-    // WVGA 标准宽度为 480px
-    const double targetDesignWidth = 480.0 * 0.8;
-
+    const targetDesignWidth = 480 * uixScale;
     final originalData = MediaQuery.of(context);
-    final double deviceWidth = originalData.size.width;
-
-    if (deviceWidth == 0) {
-      return child;
-    }
-
-    // 计算缩放因子 (SF)
-    // SF = 实际设备逻辑宽度 / 目标设计宽度
-    // 例如: 320 / 480 = 0.6667 (内容需要缩小到 0.6667 倍)
-    final double scaleFactor = deviceWidth / targetDesignWidth;
+    final deviceWidth = originalData.size.width;
+    // Keep the route subtree mounted when the simulator changes its scale.
+    final scaleFactor = widget.useWVGAMode && deviceWidth > 0
+        ? deviceWidth / targetDesignWidth
+        : 1.0;
 
     // 计算 FractionallySizedBox 的因子 (layoutFactor)
     // layoutFactor = 1 / SF = W_target / W_device
@@ -728,14 +716,20 @@ class _MetroAppState extends State<MetroApp> {
   @override
   Widget build(BuildContext context) {
     // 1. 构建 WidgetsApp (获取基础 Context 和原始 MediaQueryData)
-    Widget result = _buildWidgetApp(context);
+    final app = _buildWidgetApp(context);
 
-    // 2.建立全局3D透视转换层，开发者写3D动画无需再考虑摄像机位置
-    //全局3D坐标观察点固定到屏幕中心
-    result = Transform(
-      alignment: FractionalOffset.center,
-      transform: Matrix4.identity()..setEntry(3, 2, uixPerspective),
-      child: result,
+    // UIX recovers the default camera distance in the layout's coordinates.
+    Widget result = LayoutBuilder(
+      builder: (context, constraints) => Transform(
+        alignment: Alignment.center,
+        transform: Matrix4.identity()
+          ..setEntry(
+            3,
+            2,
+            uixCameraPerspective(constraints.maxWidth, constraints.maxHeight),
+          ),
+        child: app,
+      ),
     );
 
     // 3. 将 WidgetsApp 的结果包裹在 DPI 转换组件中

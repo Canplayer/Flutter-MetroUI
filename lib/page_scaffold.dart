@@ -14,6 +14,18 @@ import 'package:metro_ui/widgets/tile.dart';
 
 import 'route_aware_provider.dart';
 
+/// Controls only the visibility of the existing software Back button.
+enum MetroBackButtonVisibility {
+  /// Follow the current route's ability to pop.
+  auto,
+
+  /// Show even on the root route. Use onWillPop to handle local state.
+  show,
+
+  /// Hide the button while retaining system Back handling.
+  hide,
+}
+
 class _BodyBuilder extends StatefulWidget {
   const _BodyBuilder({
     required this.body,
@@ -23,7 +35,8 @@ class _BodyBuilder extends StatefulWidget {
     this.disableDefaultPopAnimation = false,
     required this.animatedPageKey,
     required this.backButtonAlignment,
-    required this.showSoftwareBackButton,
+    required this.backButtonVisibility,
+    required this.softwareBackButtonRect,
   });
 
   final Widget body;
@@ -33,7 +46,11 @@ class _BodyBuilder extends StatefulWidget {
   final bool disableDefaultPopAnimation;
   final GlobalKey<MetroAnimatedPageState> animatedPageKey;
   final AlignmentGeometry backButtonAlignment;
-  final bool showSoftwareBackButton;
+  final MetroBackButtonVisibility backButtonVisibility;
+
+  /// Optional bounds in page coordinates for a software Back button sharing
+  /// a row with other controls. Overrides [backButtonAlignment] when supplied.
+  final Rect? softwareBackButtonRect;
 
   @override
   State<_BodyBuilder> createState() => _BodyBuilderState();
@@ -60,50 +77,59 @@ class _BodyBuilderState extends State<_BodyBuilder> {
       );
     }
 
-    // 添加返回按钮逻辑
     final ModalRoute<dynamic>? route = ModalRoute.of(context);
     final bool canPop = route?.canPop ?? false;
 
-    if (widget.showSoftwareBackButton && (canPop || widget.onWillPop != null)) {
+    final visible = switch (widget.backButtonVisibility) {
+      MetroBackButtonVisibility.auto => canPop,
+      MetroBackButtonVisibility.show => true,
+      MetroBackButtonVisibility.hide => false,
+    };
+    if (visible) {
+      final bounds = widget.softwareBackButtonRect;
+      final button = Tile(
+        onTap: () {
+          Navigator.maybePop(context);
+        },
+        onTouch: (isTouch) {
+          setState(() {
+            _isTouch = isTouch;
+          });
+        },
+        child: Opacity(
+          opacity: _isTouch ? 1.0 : 0.3,
+          child: SizedBox(
+            width: bounds?.width ?? 130,
+            height: bounds?.height ?? 130,
+            child: Center(
+              child: SvgPicture.asset(
+                'assets/ic_back.svg',
+                semanticsLabel: 'Back',
+                colorFilter: ColorFilter.mode(
+                  Theme.of(context).colorScheme.onSurface,
+                  BlendMode.srcIn,
+                ),
+                package: 'metro_ui',
+              ),
+            ),
+          ),
+        ),
+      );
       content = Stack(
         fit: StackFit.loose,
         clipBehavior: Clip.none,
         children: [
           content,
-          Align(
-            alignment: widget.backButtonAlignment,
-            child: Transform.translate(
-              offset: const Offset(-35, -20),
-              child: Tile(
-                onTap: () {
-                  Navigator.maybePop(context);
-                },
-                onTouch: (isTouch) {
-                  setState(() {
-                    _isTouch = isTouch;
-                  });
-                },
-                child: Opacity(
-                  opacity: _isTouch ? 1.0 : 0.3,
-                  child: SizedBox(
-                    width: 130,
-                    height: 130,
-                    child: Center(
-                      child: SvgPicture.asset(
-                        'assets/ic_back.svg',
-                        semanticsLabel: 'Back',
-                        colorFilter: ColorFilter.mode(
-                          Theme.of(context).colorScheme.onSurface,
-                          BlendMode.srcIn,
-                        ),
-                        package: 'metro_ui',
-                      ),
-                    ),
-                  ),
-                ),
+          if (bounds != null)
+            Positioned.fromRect(rect: bounds, child: button)
+          else
+            Align(
+              alignment: widget.backButtonAlignment,
+              child: Transform.translate(
+                offset: const Offset(-35, -20),
+                child: button,
               ),
             ),
-          ),
         ],
       );
     }
@@ -114,7 +140,8 @@ class _BodyBuilderState extends State<_BodyBuilder> {
       ),
       child: PopScope(
         canPop:
-            widget.onWillPop != null &&
+            !canPop &&
+            widget.onWillPop == null &&
             !(MetroAppBarScope.maybeOf(context)?.isExpanded ?? false),
         onPopInvokedWithResult: (didPop, result) async {
           if (didPop) {
@@ -129,7 +156,10 @@ class _BodyBuilderState extends State<_BodyBuilder> {
           final bool shouldPop = widget.onWillPop != null
               ? await widget.onWillPop!()
               : true;
-          if (shouldPop && context.mounted) {
+          if (shouldPop &&
+              context.mounted &&
+              route?.isCurrent == true &&
+              route!.canPop) {
             MetroAppBarScope.controllerOf(context)?.beginNavigation(
               continuous: MetroSystemThemeData.of(context)
                   .continuousApplicationBar,
@@ -182,7 +212,8 @@ class MetroPageScaffold extends StatefulWidget {
     this.onDidPushNext,
     this.onDidPopNext,
     this.backButtonAlignment = Alignment.topLeft,
-    this.showSoftwareBackButton = true,
+    this.backButtonVisibility = MetroBackButtonVisibility.auto,
+    this.softwareBackButtonRect,
     this.useMaterialSurface = true,
     this.applicationBar,
     this.extendBodyToApplicationBar = true,
@@ -198,8 +229,12 @@ class MetroPageScaffold extends StatefulWidget {
   /// 默认显示在左上角 [Alignment.topLeft]。
   final AlignmentGeometry backButtonAlignment;
 
-  /// Whether to show the Metro software Back button on this page.
-  final bool showSoftwareBackButton;
+  /// Defaults to [MetroBackButtonVisibility.auto]. [onWillPop] handles Back independently.
+  final MetroBackButtonVisibility backButtonVisibility;
+
+  /// Optional bounds in page coordinates for a software Back button sharing
+  /// a row with other controls. Overrides [backButtonAlignment] when supplied.
+  final Rect? softwareBackButtonRect;
 
   /// Use a Material surface for descendants that require Ink painting.
   final bool useMaterialSurface;
@@ -602,7 +637,8 @@ class MetroPageScaffoldState extends State<MetroPageScaffold>
               disableDefaultPopAnimation: widget.disableDefaultPopAnimation,
               animatedPageKey: _metroAnimatedPageKey,
               backButtonAlignment: widget.backButtonAlignment,
-              showSoftwareBackButton: widget.showSoftwareBackButton,
+              backButtonVisibility: widget.backButtonVisibility,
+              softwareBackButtonRect: widget.softwareBackButtonRect,
             ),
           );
 
