@@ -8,6 +8,17 @@ import 'package:metro_ui/metro_scroll_behavior.dart';
 import 'package:metro_ui/src/scrolling/uix_scroll_simulation.dart';
 
 void main() {
+  test('fractional list ends settle even if float32 rounds outward', () {
+    const max = 259.13;
+    final sim = UixScrollSimulation(
+      position: max + 80,
+      velocity: 0,
+      minScrollExtent: 0,
+      maxScrollExtent: max,
+    );
+    expect(sim.isDone(2), isTrue);
+    expect(sim.x(2), closeTo(max, .00001));
+  });
   final fixture = jsonDecode(
     File('test/fixtures/wp8_accordion_native.json').readAsStringSync(),
   ) as Map<String, dynamic>;

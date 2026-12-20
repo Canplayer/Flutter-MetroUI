@@ -71,7 +71,11 @@ class UixScrollSimulation extends Simulation {
         final capImpulse = _f(
           math.max(0.0, remaining - compressLimit) / stepSeconds,
         );
-        position = _f(bound + outside.sign * remaining);
+        // A fractional Flutter extent may round outward in float32. Preserve
+        // the exact boundary once the spring has exhausted its displacement.
+        position = remaining == 0
+            ? bound
+            : _f(bound + outside.sign * remaining);
         velocity = _f(
           velocity.sign *
               math.max(0, _f(velocity.abs() - _f(damping + capImpulse))),

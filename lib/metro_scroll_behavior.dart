@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 
 import 'src/scrolling/uix_scroll_simulation.dart';
 import 'uix_metrics.dart';
@@ -206,10 +207,17 @@ class _AccordionIndicatorState extends State<_AccordionIndicator> {
     if (position == null) return false;
     final state = _stateFor(position);
     if (!identical(state, _visual)) {
-      setState(() {
-        _position = position;
-        _visual = state;
-      });
+      _position = position;
+      _visual = state;
+      // A restored pane can start correcting its scroll position in layout.
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && identical(state, _visual)) setState(() {});
+        });
+      } else {
+        setState(() {});
+      }
     }
     if (notification is ScrollUpdateNotification &&
         state.overscroll != 0 &&
