@@ -2,6 +2,10 @@
 
 本规范适用于 `metro_ui` 框架，涵盖应用入口、组件、使用约定和 WP 原版行为的移植流程。框架默认使用 **WP8**。WP7 和 WP8.1 可显式选择，覆盖度按控件和行为分别核对。
 
+## 组件归属与验收
+
+目标是可独立使用的 Flutter UI 包。移植系统应用时，先查找框架已有控件。可复用的布局、交互、动画、选中状态与默认资源归入包内，业务数据、菜单动作、路由目标与品牌内容由宿主提供。包内不得导入示例应用或硬编码它的资源路径。移植后让示例直接调用公开组件，移除重复实现。组件测试应覆盖脱离示例后的使用，应用集成测试另外验证导航与数据联动。
+
 ## 应用框架
 
 | 层级 | 入口和职责 |
@@ -143,3 +147,22 @@ const UixText(
 ### 提交边界
 
 框架提交包含控件、公共行为、实际使用的资源、对应测试和维护文档。系统镜像、临时反汇编、验收截图和 Flutter 构建产物保存在研究区或临时目录。每项还原应能通过源码定位、原版资料记录或回归测试复核。
+
+## 照片控件与开屏轨道
+
+- [MetroPhotoGrid 和 MetroPhotoTile](lib/widgets/photo_grid.dart) 提供 WP8 Gallery 的默认四列缩略图、两列相册封面 `.albums` 和两列收藏墙 `.favorites`。自定义 `side` 传 WP 设计单位，内部乘 uixScale。网格自身不滚动，交给外层滚动容器。缩略图通过 `ImageProvider` 接收资源，宿主维护 selecting 和 selected，可覆盖 selectionColor 与 checkmark。
+- [MetroPhotoViewer](lib/widgets/photo_viewer.dart) 接受非空列表的 itemCount、初始下标、itemSize 和 itemBuilder。itemSize 返回旋转后的原图尺寸，用于计算放大后的拖动边界。itemBuilder 按 BoxFit.contain 绘制。通过 onChanged 和 onFilmstripChanged 更新外层操作栏。返回时可调用 MetroPhotoViewerState.restoreFit()，返回 true 表示本次只恢复单图。空集与删除流程交给宿主。
+- [Wp7StartupAnimation](lib/widgets/wp7_startup_animation.dart) 显式选择 WP7 ShellFrame 轨道。layerBuilder 为 jewel、title、subtitle 分别返回 Positioned，坐标按回调给出的 scale 乘一次。exitAfter 为开始退出的时刻，默认 2 秒，最早 1.5 秒，退出耗时 167 ms。onCompleted 由宿主处理。外部提供背景及场景透视。
+
+独立调用示例见 [组件测试](test/photo_controls_test.dart)。
+
+```dart
+MetroPhotoViewer(
+  itemCount: pictures.length,
+  itemSize: (i) => pictures[i].size,
+  itemBuilder: (_, i) => Image(
+    image: pictures[i].provider,
+    fit: BoxFit.contain,
+  ),
+)
+```
